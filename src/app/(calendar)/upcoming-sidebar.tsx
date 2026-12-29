@@ -1,0 +1,77 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import clsx from "clsx";
+import { useLanguage } from "@/components/language-provider";
+import { SidebarResizeBoundary } from "@/components/sidebar-resize-boundary";
+import { useSidebar } from "@/components/sidebar-state";
+import { authFetch } from "@/lib/auth/client";
+import { normalizeCalendarColor } from "@/lib/calendar/colors";
+import type { CalendarEvent } from "./calendar/types";
+import { addDays, expandCalendarEvents, formatEventRange, groupUpcomingEvents, startOfDay, takeUpcomingGroups, toCalendarOverrides, UPCOMING_BATCH_SIZE, type CalendarOverridesInput } from "./calendar/utils";
+import type { UpcomingSidebarProps } from "./upcoming-sidebar-types";
+
+export function UpcomingSidebar({ events, onSelect, drawer = false, refreshKey, header }: UpcomingSidebarProps) {
+	const { t } = useLanguage();
+	const { minimal: sidebarMinimal, mobile } = useSidebar();
+	// The drawer variant is always expanded; it only mounts while the mobile menu is open.
+	const minimal = !drawer && (sidebarMinimal || mobile);
+	const router = useRouter();
+	const [loadedEvents, setLoadedEvents] = useState<CalendarEvent[]>([]);
+	const [loadError, setLoadError] = useState(false);
+	const [loaded, setLoaded] = useState(false);
+	const [visibleCount, setVisibleCount] = useState(UPCOMING_BATCH_SIZE);
+	const scrollRef = useRef<HTMLDivElement | null>(null);
+	const sentinelRef = useRef<HTMLDivElement | null>(null);
+	const today = useMemo(() => startOfDay(new Date()), []);
+	const shownEvents = events ?? loadedEvents;
+	const groups = useMemo(() => groupUpcomingEvents(shownEvents, today, t), [shownEvents, today, t]);
+	const total = useMemo(() => groups.reduce((count, group) => count + group.events.length, 0), [groups]);
+	const visibleGroups = useMemo(() => takeUpcomingGroups(groups, visibleCount), [groups, visibleCount]);
+
+	useEffect(() => {
+		if (events !== undefined) return;
+		let active = true;
+		const end = addDays(today, 90);
+		void authFetch(`/api/calendar/events?start=${today.toISOString()}&end=${end.toISOString()}`)
+			.then(async (response) => {
+				if (!response.ok) throw new Error();
+				return response.json() as Promise<{ events?: CalendarEvent[]; overrides?: CalendarOverridesInput }>;
+			})
+			.then((data) => { if (active) { setLoadedEvents(expandCalendarEvents(data.events ?? [], today, end, toCalendarOverrides(data.overrides))); setLoadError(false); setLoaded(true); } })
+			.catch(() => { if (active) setLoadError(true); });
+		return () => { active = false; };
+	}, [events, today, refreshKey]);
+
+	// A new set of events starts again from the first batch.
+	const [countedEvents, setCountedEvents] = useState(shownEvents);
+	if (countedEvents !== shownEvents) { setCountedEvents(shownEvents); setVisibleCount(UPCOMING_BATCH_SIZE); }
+
+	useEffect(() => {
+		if (minimal || visibleCount >= total || !scrollRef.current || !sentinelRef.current) return;
+		const observer = new IntersectionObserver(([entry]) => {
+			if (!entry?.isIntersecting) return;
+			observer.disconnect();
+			setVisibleCount((count) => Math.min(count + UPCOMING_BATCH_SIZE, total));
+		}, { root: scrollRef.current, rootMargin: "0px 0px 100px 0px" });
+		observer.observe(sentinelRef.current);
+		return () => observer.disconnect();
+	}, [minimal, total, visibleCount]);
+
+	const awaiting = events === undefined && !loaded && !loadError;
+	const SKELETON = <div className="space-y-6" aria-label={t("calendar.loadingUpcoming")} aria-busy="true">{[0, 1].map((group) => <div key={group} className="animate-pulse"><div className="mb-3 h-4 w-28 rounded bg-surface-strong" /><div className="space-y-3">{[0, 1, 2].map((row) => <div key={row} className="flex items-start gap-3"><span className="mt-0.5 h-4 w-4 shrink-0 rounded-full bg-surface-strong" /><span className="min-w-0 flex-1 space-y-1.5"><span className="block h-3.5 w-3/4 rounded bg-surface-strong" /><span className="block h-3 w-1/2 rounded bg-surface-muted" /></span></div>)}</div></div>)}</div>;
+	const list = !minimal && <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">
+			{header && <div className="mb-5">{header}</div>}
+			<div className="mb-3 flex items-center justify-between px-1"><h2 className="text-sm font-semibold text-fg">{t("calendar.upcoming")}</h2>{!awaiting&&!loadError&&<span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs text-fg-muted">{total}</span>}</div>
+			{awaiting ? SKELETON : groups.length === 0 ? <div className="rounded-xl border border-dashed border-line p-3"><p className="text-sm text-fg-muted">{loadError ? t("calendar.upcomingLoadFailed") : t("calendar.noUpcoming")}</p></div> : visibleGroups.map((group) => <section key={group.key} className="mb-6 last:mb-0"><h2 className="sticky -top-3 z-10 mb-2 bg-surface px-1 py-2 text-xs font-semibold uppercase tracking-wide text-fg-muted">{group.label}</h2><div className="space-y-2">{group.events.map((event) => <button key={event.id} type="button" onClick={() => onSelect ? onSelect(event) : router.push(`/calendar?event=${encodeURIComponent(event.id)}`)} className="group flex w-full items-start gap-3 rounded-xl border border-line-subtle bg-surface-subtle p-3 text-start hover:border-line-strong hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus"><span className="mt-0.5 h-10 w-1 shrink-0 rounded-full" style={{ backgroundColor: normalizeCalendarColor(event.color) }} /><span className="min-w-0"><span className="block truncate text-sm font-semibold text-fg">{event.title}</span><span className="mt-1 block text-xs text-fg-muted">{formatEventRange(event)}</span>{event.location&&<span className="mt-1 block truncate text-xs text-fg-secondary">{event.location}</span>}</span></button>)}</div></section>)}
+			{visibleCount < total && <div ref={sentinelRef} aria-hidden="true" className="h-1" />}
+		</div>;
+
+	if (drawer) return <div className="flex h-full min-h-0 flex-col bg-surface">{list}</div>;
+
+	return <aside className={clsx("relative flex min-h-0 shrink-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface transition-[width,max-height] duration-200 ease-in-out motion-reduce:transition-none lg:h-full lg:max-h-none", minimal ? "w-0 max-h-0 border-0" : "w-full max-h-[36vh] lg:w-[var(--sidebar-width)]")} aria-hidden={minimal}>
+		{list}
+		{!minimal && <div className="hidden lg:block"><SidebarResizeBoundary /></div>}
+	</aside>;
+}
