@@ -171,10 +171,13 @@ export default {
 				msg.ack();
 			} catch (err) {
 				console.error("Queue processing failed", {
-					rawR2Key: isInboundQueueMessage(msg.body) ? msg.body.rawR2Key : undefined,
-					recipient: isInboundQueueMessage(msg.body) ? msg.body.to : undefined,
 					attempts: msg.attempts,
-					error: err,
+					kind: isInboundQueueMessage(msg.body)
+						? "inbound"
+						: typeof msg.body === "object" && msg.body !== null && "kind" in msg.body
+							? String((msg.body as { kind?: unknown }).kind)
+							: "unknown",
+					errorName: err instanceof Error ? err.name : typeof err,
 				});
 				if (isInboundQueueMessage(msg.body)) settleFailedInboundMessage(msg, err);
 				else msg.retry({ delaySeconds: 10 });

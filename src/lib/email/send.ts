@@ -1,3 +1,4 @@
+import { classifySendError } from "@/app/api/send/error-utils";
 import { isNodeRuntime } from "@/lib/runtime";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { getDb } from "@/db";
@@ -343,10 +344,10 @@ async function deliverEmail(env: CloudflareEnv, delivery: PreparedDelivery): Pro
 		if (accepted) {
 			// The provider already took the message. A late bookkeeping error must not mark it failed or
 			// make the caller retry (a queue or JMAP retry would send it twice), so it is only logged.
-			console.error("Post-send bookkeeping failed", err);
+			console.error("Post-send bookkeeping failed", { messageId, errorName: err instanceof Error ? err.name : typeof err });
 			return;
 		}
-		const error = err instanceof Error ? err.message : "Send failed";
+		const error = classifySendError(err).publicMessage;
 		await db.update(messages).set({ status: "failed" }).where(eq(messages.id, messageId));
 		await db
 			.update(outboundJobs)

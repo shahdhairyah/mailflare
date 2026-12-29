@@ -45,3 +45,36 @@ test("classifySendError maps provider rate limit, auth, domain, and timeout erro
 	assert.equal(timeout.code, "provider_unavailable");
 	assert.equal(timeout.retryable, true);
 });
+
+
+test("normalizes provider exceptions without exposing provider response details", async () => {
+	const { normalizeProviderSendError } = await import("../src/app/api/send/error-utils.ts");
+	const throttled = normalizeProviderSendError("ses", Object.assign(new Error("ThrottlingException: private-recipient@example.test"), {
+		status: 429, code: "ThrottlingException",
+	}));
+	assert.equal(throttled.code, "provider_rate_limited");
+	assert.equal(throttled.status, 429);
+	assert.equal(throttled.retryable, true);
+	assert.equal(throttled.provider, "ses");
+	assert.doesNotMatch(throttled.message, /private-recipient@example\.test/);
+
+	const denied = normalizeProviderSendError("ses", Object.assign(new Error("AWS access denied for secret-context"), {
+		status: 403, code: "AccessDenied",
+	}));
+	assert.equal(denied.code, "provider_misconfigured");
+	assert.equal(denied.status, 502);
+	assert.equal(denied.retryable, false);
+	assert.doesNotMatch(denied.message, /secret-context/);
+
+	const unverified = normalizeProviderSendError("cloudflare", new Error("The email address is not verified"));
+	assert.equal(unverified.code, "domain_not_verified");
+	assert.equal(unverified.status, 422);
+
+	const resendUnavailable = normalizeProviderSendError("resend", Object.assign(new Error("upstream failure"), { status: 503 }));
+	assert.equal(resendUnavailable.code, "provider_unavailable");
+	assert.equal(resendUnavailable.retryable, true, "Resend sends carry a stable idempotency key");
+
+	const sesUnavailable = normalizeProviderSendError("ses", Object.assign(new Error("upstream failure"), { status: 503 }));
+	assert.equal(sesUnavailable.code, "provider_unavailable");
+	assert.equal(sesUnavailable.retryable, false, "do not blindly retry ambiguous SES sends");
+});
