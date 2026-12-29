@@ -1,3 +1,4 @@
+import { SendError } from "@/app/api/send/error-utils";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { appSettings, domains } from "@/db/schema";
@@ -106,7 +107,16 @@ async function sendWithResend(
 		body: JSON.stringify(resendPayload(message, setsMessageId ? mintedId : null, resendOmittedHeaders(env))),
 	});
 	const body = (await response.json().catch(() => null)) as { id?: string; message?: string } | null;
-	if (!response.ok) throw new Error(`Resend: ${body?.message ?? `request failed (${response.status})`}`);
+	if (!response.ok) {
+		const code = response.status === 429 ? "provider_rate_limited" : response.status === 401 || response.status === 403 ? "provider_misconfigured" : response.status >= 500 ? "provider_unavailable" : "provider_rejected";
+		const status = response.status === 429 ? 429 : response.status === 401 || response.status === 403 ? 502 : response.status >= 500 ? 503 : 422;
+		throw new SendError(`Resend: ${body?.message ?? `request failed (${response.status})`}`, {
+			code,
+			status,
+			retryable: response.status === 429 || response.status >= 500,
+			provider: "resend",
+		});
+	}
 	if (setsMessageId || !body?.id) return { messageId: mintedId };
 	// Without our own header, thread replies against the ID the provider assigned.
 	// It can be missing while the send is still queued; the minted ID is the fallback.

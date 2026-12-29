@@ -1,3 +1,4 @@
+import { SendError } from "@/app/api/send/error-utils";
 import { getDatabaseConfig } from "@/db/with-database";
 import { isOffWorkers } from "@/lib/runtime";
 
@@ -43,9 +44,10 @@ export async function sendZohoTransactional(input:{region:ZohoRegion;token:strin
   const result=await response.json().catch(()=>null) as {request_id?:string;data?:Array<{code?:string}>;error?:unknown}|null;
   if(!response.ok||!result||result.error) {
     // Never expose provider payloads that may echo credentials or recipient data.
-    if(response.status===401||response.status===403) throw new Error("Zoho rejected the token or sending permission; check the API key, region and Agent");
-    if(response.status===429) throw new Error("Zoho rate or credit limit reached; check your provider dashboard");
-    throw new Error("Zoho did not accept this email (HTTP "+response.status+"); check domain verification, Agent and credits");
+    if(response.status===401||response.status===403) throw new SendError("Zoho rejected the token or sending permission; check the API key, region and Agent",{code:"provider_misconfigured",status:502,retryable:false,provider:"zoho"});
+    if(response.status===429) throw new SendError("Zoho rate or credit limit reached; check your provider dashboard",{code:"provider_rate_limited",status:429,retryable:true,provider:"zoho"});
+    const status=response.status>=500?503:422;
+    throw new SendError("Zoho did not accept this email (HTTP "+response.status+"); check domain verification, Agent and credits",{code:response.status>=500?"provider_unavailable":"provider_rejected",status,retryable:response.status>=500,provider:"zoho"});
   }
   if(typeof result.request_id!=="string"||!result.request_id) throw new Error("Zoho acceptance is uncertain; check provider logs before retrying");
   return {messageId:result.request_id};
