@@ -1,3 +1,4 @@
+
 export type SendErrorCode =
 	| "validation"
 	| "limit_exceeded"
@@ -33,7 +34,13 @@ export class SendError extends Error {
 			cause?: unknown;
 		},
 	) {
-		super(message, options.cause !== undefined ? { cause: options.cause } : undefined);
+		super(
+			message,
+			options.cause !== undefined
+				? { cause: options.cause }
+				: undefined,
+		);
+
 		this.name = "SendError";
 		this.code = options.code;
 		this.status = options.status;
@@ -44,6 +51,7 @@ export class SendError extends Error {
 
 export function getSendErrorStatus(message: string): number {
 	if (message === "Mailbox is required") return 400;
+
 	if (
 		message.startsWith("Attachments exceed") ||
 		message.startsWith("Subject exceeds") ||
@@ -53,6 +61,7 @@ export function getSendErrorStatus(message: string): number {
 	) {
 		return 400;
 	}
+
 	if (
 		message === "Mailbox not found" ||
 		message === "Sender account not found" ||
@@ -61,10 +70,13 @@ export function getSendErrorStatus(message: string): number {
 	) {
 		return 403;
 	}
+
 	return 500;
 }
 
-export function classifySendError(err: unknown): ClassifiedSendError {
+export function classifySendError(
+	err: unknown,
+): ClassifiedSendError {
 	if (err instanceof SendError) {
 		return {
 			status: err.status,
@@ -74,7 +86,9 @@ export function classifySendError(err: unknown): ClassifiedSendError {
 		};
 	}
 
-	const message = err instanceof Error ? err.message : "Send failed";
+	const message =
+		err instanceof Error ? err.message : "Send failed";
+
 	const status = getSendErrorStatus(message);
 
 	if (status === 400) {
@@ -84,6 +98,7 @@ export function classifySendError(err: unknown): ClassifiedSendError {
 			message.startsWith("Headers exceed") ||
 			message.startsWith("Message exceeds Cloudflare") ||
 			message.startsWith("A message can include at most");
+
 		return {
 			status,
 			code: isLimit ? "limit_exceeded" : "validation",
@@ -102,25 +117,41 @@ export function classifySendError(err: unknown): ClassifiedSendError {
 	}
 
 	const lower = message.toLowerCase();
-	if (lower.includes("rate limit") || lower.includes("too many requests") || lower.includes("429")) {
+
+	if (
+		lower.includes("rate limit") ||
+		lower.includes("too many requests") ||
+		lower.includes("429")
+	) {
 		return {
 			status: 429,
 			code: "provider_rate_limited",
-			publicMessage: "Email provider rate limit reached. Please retry shortly.",
+			publicMessage:
+				"Email provider rate limit reached. Please retry shortly.",
 			retryable: true,
 		};
 	}
 
-	if (lower.includes("not configured") || lower.includes("missing api key") || lower.includes("invalid api key") || lower.includes("unauthorized")) {
+	if (
+		lower.includes("not configured") ||
+		lower.includes("missing api key") ||
+		lower.includes("invalid api key") ||
+		lower.includes("unauthorized")
+	) {
 		return {
 			status: 502,
 			code: "provider_misconfigured",
-			publicMessage: "Outbound email provider is misconfigured or rejected authentication.",
+			publicMessage:
+				"Outbound email provider is misconfigured or rejected authentication.",
 			retryable: false,
 		};
 	}
 
-	if (lower.includes("domain") && (lower.includes("not verified") || lower.includes("unverified"))) {
+	if (
+		lower.includes("domain") &&
+		(lower.includes("not verified") ||
+			lower.includes("unverified"))
+	) {
 		return {
 			status: 422,
 			code: "domain_not_verified",
@@ -129,11 +160,17 @@ export function classifySendError(err: unknown): ClassifiedSendError {
 		};
 	}
 
-	if (lower.includes("timeout") || lower.includes("temporarily unavailable") || lower.includes("service unavailable") || lower.includes("503")) {
+	if (
+		lower.includes("timeout") ||
+		lower.includes("temporarily unavailable") ||
+		lower.includes("service unavailable") ||
+		lower.includes("503")
+	) {
 		return {
 			status: 503,
 			code: "provider_unavailable",
-			publicMessage: "Outbound email provider is temporarily unavailable. Please retry.",
+			publicMessage:
+				"Outbound email provider is temporarily unavailable. Please retry.",
 			retryable: true,
 		};
 	}
@@ -141,7 +178,7 @@ export function classifySendError(err: unknown): ClassifiedSendError {
 	return {
 		status: 500,
 		code: "internal",
-		publicMessage: message,
+		publicMessage: "Unable to send email. Please try again later.",
 		retryable: false,
 	};
 }
