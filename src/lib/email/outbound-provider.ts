@@ -1,4 +1,4 @@
-import { SendError } from "@/app/api/send/error-utils";
+import { normalizeProviderSendError, SendError } from "@/app/api/send/error-utils";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { appSettings, domains } from "@/db/schema";
@@ -129,26 +129,35 @@ export async function sendThroughProvider(
 	message: OutboundProviderMessage,
 	idempotencyKey?: string,
 ): Promise<{ messageId: string }> {
-	if (config.provider === "resend") return sendWithResend(env, resendClient(env, config.apiKey), message, idempotencyKey);
-	if (config.provider === "ses") return sendSesEmail(config.config, message);
-	if (config.provider === "zoho") {
-		if(message.attachments?.length) throw new Error("Zoho attachments must use secure download links");
-		return sendZohoTransactional({region:config.region,token:config.token,from:getEmailAddress(message.from),to:message.to.map(getEmailAddress),cc:message.cc?.map(getEmailAddress),bcc:message.bcc?.map(getEmailAddress),subject:message.subject,text:message.text??"",html:message.html??"",reference:idempotencyKey??crypto.randomUUID()});
+	try {
+		if (config.provider === "resend") return await sendWithResend(env, resendClient(env, config.apiKey), message, idempotencyKey);
+		if (config.provider === "ses") return await sendSesEmail(config.config, message);
+		if (config.provider === "zoho") {
+			if (message.attachments?.length) throw new SendError("Zoho attachments must use secure download links", {
+				code: "provider_rejected", status: 422, retryable: false, provider: "zoho",
+			});
+			return await sendZohoTransactional({
+				region: config.region, token: config.token, from: getEmailAddress(message.from),
+				to: message.to.map(getEmailAddress), cc: message.cc?.map(getEmailAddress), bcc: message.bcc?.map(getEmailAddress),
+				subject: message.subject, text: message.text ?? "", html: message.html ?? "",
+				reference: idempotencyKey ?? crypto.randomUUID(),
+			});
+		}
+		const response = await env.EMAIL.send({
+			from: message.from, to: message.to,
+			...(message.cc?.length ? { cc: message.cc } : {}),
+			...(message.bcc?.length ? { bcc: message.bcc } : {}),
+			subject: message.subject,
+			headers: message.headers && Object.keys(message.headers).length ? message.headers : undefined,
+			html: message.html, text: message.text,
+			attachments: message.attachments?.map((attachment) =>
+				attachment.disposition === "inline" && attachment.contentId
+					? { filename: attachment.filename, type: attachment.type, content: attachment.content, disposition: "inline" as const, contentId: attachment.contentId }
+					: { filename: attachment.filename, type: attachment.type, content: attachment.content, disposition: "attachment" as const },
+			),
+		});
+		return { messageId: response.messageId };
+	} catch (error) {
+		throw normalizeProviderSendError(config.provider, error);
 	}
-	const response = await env.EMAIL.send({
-		from: message.from,
-		to: message.to,
-		...(message.cc?.length ? { cc: message.cc } : {}),
-		...(message.bcc?.length ? { bcc: message.bcc } : {}),
-		subject: message.subject,
-		headers: message.headers && Object.keys(message.headers).length ? message.headers : undefined,
-		html: message.html,
-		text: message.text,
-		attachments: message.attachments?.map((attachment) =>
-			attachment.disposition === "inline" && attachment.contentId
-				? { filename: attachment.filename, type: attachment.type, content: attachment.content, disposition: "inline" as const, contentId: attachment.contentId }
-				: { filename: attachment.filename, type: attachment.type, content: attachment.content, disposition: "attachment" as const },
-		),
-	});
-	return { messageId: response.messageId };
 }

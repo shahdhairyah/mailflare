@@ -138,10 +138,6 @@ export async function POST(request: Request) {
 			draftId: draftId ?? null,
 			errorName:
 				err instanceof Error ? err.name : typeof err,
-			errorMessage:
-				err instanceof Error
-					? err.message
-					: String(err),
 		});
 
 		return NextResponse.json(

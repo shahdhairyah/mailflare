@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   verify:
-    if: github.repository == 'shahdhairya12/mailflare'
+    if: github.repository == 'shahdhairyah/mailflare'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -54,7 +54,7 @@ jobs:
       - run: npm run build
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.bundle.outcome == 'success' }}
   dependency-audit:
-    if: github.repository == 'shahdhairya12/mailflare'
+    if: github.repository == 'shahdhairyah/mailflare'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
