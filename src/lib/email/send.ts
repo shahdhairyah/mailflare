@@ -1,3 +1,4 @@
+import { classifySendError } from "@/app/api/send/error-utils";
 import { isNodeRuntime } from "@/lib/runtime";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { getDb } from "@/db";
@@ -14,6 +15,7 @@ import { loadMessageAttachmentContents, storeMessageAttachments, validateAttachm
 import type { AttachmentContent } from "@/lib/email/attachment-types";
 import { getOutboundAttachmentMaxMb } from "@/lib/email/attachment-policy";
 import { getOutboundProviderConfig, sendThroughProvider } from "@/lib/email/outbound-provider";
+import { tryDeliverInternalMessage } from "@/lib/email/internal-delivery";
 import { prepareOutboundAttachments } from "@/lib/email/cloud-attachment-utils";
 import { ensureTrackingToken, getTrackingHostForSender } from "@/lib/tracking/open-tracking";
 import { setFollowUp } from "@/lib/follow-ups/service";
@@ -245,43 +247,59 @@ async function deliverEmail(env: CloudflareEnv, delivery: PreparedDelivery): Pro
 			if (to.length === 0) throw new Error("All recipients are on the suppression list");
 		}
 		const toAddr = joinEmailAddressList(to);
-		const provider = await getOutboundProviderConfig(env, from);
+		// Mail between hosted mailboxes stays on this application; no Cloudflare
+		// outbound plan / verified-recipient restriction applies to local delivery.
+		// Mixed local + external messages retain existing provider behaviour.
+		const local = await tryDeliverInternalMessage(env, {
+			messageId, from, to, cc, bcc,
+			subject: input.subject,
+			text: input.text,
+			html: input.html,
+			inReplyTo: normalizeMessageId(input.inReplyTo),
+			references: Array.isArray(input.references) ? input.references.join(" ") : input.references,
+		});
+		const provider = local ? null : await getOutboundProviderConfig(env, from);
 		// Files the provider cannot carry (Cloudflare's 5 MiB cap, or past 25 MB on Resend/SES)
 		// go out as download links; the admin's outgoing limit still applies.
-		const prepared = await prepareOutboundAttachments(env, provider.provider, attachments, {
-			subject: input.subject,
-			html: input.html,
-			text: input.text,
-			headers,
-			publicOrigin: input.publicOrigin,
-			locale: input.locale,
-		});
-		if (prepared.text !== input.text || prepared.html !== input.html) {
-			await db.update(messages).set({ textBody: prepared.text ?? null, htmlBody: prepared.html ?? null }).where(eq(messages.id, messageId));
-		}
-		const html = input.trackOpens && prepared.html ? await withTrackingPixel(env, messageId, from, prepared.html, input.publicOrigin) : prepared.html;
-		const response = await sendThroughProvider(
-			env,
-			provider,
-			{
-				from,
-				to,
-				cc,
-				bcc,
+		let response: { messageId: string };
+		if (local) {
+			response = local;
+		} else {
+			const prepared = await prepareOutboundAttachments(env, provider!.provider, attachments, {
 				subject: input.subject,
+				html: input.html,
+				text: input.text,
 				headers,
-				html,
-				text: prepared.text,
-				attachments: prepared.attachments.map((attachment) => ({
-					filename: attachment.filename,
-					type: attachment.type,
-					content: attachment.content,
-					disposition: attachment.disposition === "inline" && attachment.contentId ? "inline" : "attachment",
-					contentId: attachment.contentId,
-				})),
-			},
-			jobId,
-		);
+				publicOrigin: input.publicOrigin,
+				locale: input.locale,
+			});
+			if (prepared.text !== input.text || prepared.html !== input.html) {
+				await db.update(messages).set({ textBody: prepared.text ?? null, htmlBody: prepared.html ?? null }).where(eq(messages.id, messageId));
+			}
+			const html = input.trackOpens && prepared.html ? await withTrackingPixel(env, messageId, from, prepared.html, input.publicOrigin) : prepared.html;
+			response = await sendThroughProvider(
+				env,
+				provider!,
+				{
+					from,
+					to,
+					cc,
+					bcc,
+					subject: input.subject,
+					headers,
+					html,
+					text: prepared.text,
+					attachments: prepared.attachments.map((attachment) => ({
+						filename: attachment.filename,
+						type: attachment.type,
+						content: attachment.content,
+						disposition: attachment.disposition === "inline" && attachment.contentId ? "inline" : "attachment",
+						contentId: attachment.contentId,
+					})),
+				},
+				jobId,
+			);
+		}
 		accepted = true;
 
 		// A fresh message starts its own conversation; Cloudflare's Message-ID is what
@@ -326,10 +344,10 @@ async function deliverEmail(env: CloudflareEnv, delivery: PreparedDelivery): Pro
 		if (accepted) {
 			// The provider already took the message. A late bookkeeping error must not mark it failed or
 			// make the caller retry (a queue or JMAP retry would send it twice), so it is only logged.
-			console.error("Post-send bookkeeping failed", err);
+			console.error("Post-send bookkeeping failed", { messageId, errorName: err instanceof Error ? err.name : typeof err });
 			return;
 		}
-		const error = err instanceof Error ? err.message : "Send failed";
+		const error = classifySendError(err).publicMessage;
 		await db.update(messages).set({ status: "failed" }).where(eq(messages.id, messageId));
 		await db
 			.update(outboundJobs)

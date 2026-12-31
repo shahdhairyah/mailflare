@@ -555,6 +555,31 @@
         "CREATE TABLE `jmap_query_cache` (\n\t`cache_key` varchar(191) NOT NULL,\n\t`scope` varchar(191) NOT NULL,\n\t`seq` bigint NOT NULL,\n\t`value` longtext NOT NULL,\n\t`created_at` bigint NOT NULL,\n\tCONSTRAINT `jmap_query_cache_cache_key` PRIMARY KEY(`cache_key`)\n);",
         "CREATE INDEX `jmap_query_cache_scope_seq_idx` ON `jmap_query_cache` (`scope`,`seq`);"
       ]
+    },
+    {
+      "name": "0033_drive_guest_shares.sql",
+      "statements": [
+        "CREATE TABLE drive_guest_shares (id varchar(191) PRIMARY KEY NOT NULL, item_id varchar(191) NOT NULL, email varchar(320) NOT NULL, role varchar(64) NOT NULL, token_hash varchar(191) NOT NULL, expires_at bigint NOT NULL, created_at bigint NOT NULL, CONSTRAINT drive_guest_item_fk FOREIGN KEY (item_id) REFERENCES drive_items(id) ON DELETE CASCADE);",
+        "CREATE UNIQUE INDEX drive_guest_item_email_idx ON drive_guest_shares(item_id,email);",
+        "CREATE UNIQUE INDEX drive_guest_token_idx ON drive_guest_shares(token_hash);"
+      ]
+    },
+    {
+      "name": "0034_mail_campaigns.sql",
+      "statements": [
+        "CREATE TABLE mail_campaigns (\n  id varchar(191) NOT NULL PRIMARY KEY,\n  user_id varchar(191) NOT NULL,\n  mailbox_id varchar(191) NOT NULL,\n  sender varchar(320) NOT NULL,\n  name varchar(191) NOT NULL,\n  subject text NOT NULL,\n  body longtext NOT NULL,\n  status varchar(64) NOT NULL DEFAULT 'active',\n  created_at bigint NOT NULL,\n  CONSTRAINT mail_campaigns_status_check CHECK (status IN ('active','paused','cancelled','completed'))\n);",
+        "CREATE INDEX mail_campaign_owner ON mail_campaigns(user_id,created_at DESC);"
+      ]
+    },
+    {
+      "name": "0035_zoho_campaign_provider.sql",
+      "statements": [
+        "CREATE TABLE mail_campaign_recipients (\n  id varchar(191) NOT NULL PRIMARY KEY,\n  campaign_id varchar(191) NOT NULL,\n  email varchar(320) NOT NULL,\n  fields longtext NOT NULL,\n  status varchar(64) NOT NULL DEFAULT 'pending',\n  attempted_at bigint NULL,\n  message_id varchar(191) NULL,\n  error text NULL,\n  CONSTRAINT mail_campaign_recipients_campaign_fk FOREIGN KEY (campaign_id) REFERENCES mail_campaigns(id) ON DELETE CASCADE,\n  CONSTRAINT mail_campaign_recipients_status_check CHECK (status IN ('pending','sending','accepted','review','cancelled')),\n  CONSTRAINT mail_campaign_recipients_campaign_email_unique UNIQUE (campaign_id,email)\n);",
+        "CREATE INDEX mail_campaign_pending ON mail_campaign_recipients(status,campaign_id);",
+        "CREATE INDEX mail_campaign_attempted ON mail_campaign_recipients(attempted_at);",
+        "CREATE TABLE campaign_zoho_credentials (\n  sender varchar(320) NOT NULL PRIMARY KEY,\n  region varchar(32) NOT NULL,\n  encrypted_key text NOT NULL,\n  validated_at bigint NOT NULL\n);",
+        "CREATE TABLE campaign_delivery_providers (\n  campaign_id varchar(191) NOT NULL PRIMARY KEY,\n  provider varchar(64) NOT NULL,\n  CONSTRAINT campaign_delivery_providers_campaign_fk FOREIGN KEY (campaign_id) REFERENCES mail_campaigns(id) ON DELETE CASCADE,\n  CONSTRAINT campaign_delivery_providers_provider_check CHECK (provider IN ('zoho'))\n);"
+      ]
     }
   ]
 }

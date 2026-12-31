@@ -31,27 +31,47 @@ export const viewport: Viewport = {
 
 export async function generateMetadata(): Promise<Metadata> {
 	const { appName } = await getHomeBranding();
+	const title = appName === "Mail" ? "Mail by Shah Dhairya | Email Workspace" : appName;
+	const description = "Mail by Shah Dhairya is an independent email workspace for your email, custom domains and everyday communication.";
 	return {
-		title: appName,
-		description: "Multi-tenant email on Cloudflare",
-		icons: { icon: "/api/branding/icon", apple: "/apple-touch-icon.png" },
+		metadataBase: new URL("https://mail.shahdhairyah.in"),
+		title,
+		description,
+		applicationName: "Mail by Shah Dhairya",
+		keywords: [
+			"Mail by Shah Dhairya",
+			"Mailer by Shah Dhairya",
+			"Shah Dhairya Mail",
+			"Dhairya Shah Mail",
+			"Shah Dhairya",
+			"Dhairya Shah",
+			"email workspace",
+			"custom domain email",
+		],
+		alternates: { canonical: "/" },
+		openGraph: {
+			type: "website",
+			url: "https://mail.shahdhairyah.in/",
+			siteName: "Mail by Shah Dhairya",
+			title,
+			description,
+		},
+		twitter: { card: "summary", title, description },
+		icons: { icon: "/api/branding/icon?v=2", apple: "/apple-touch-icon.png" },
 		appleWebApp: {
 			capable: true,
 			title: appName,
 			statusBarStyle: "default",
 		},
 		robots: {
-			index: false,
-			follow: false,
-			noarchive: true,
-			nosnippet: true,
-			noimageindex: true,
+			index: true,
+			follow: true,
 			googleBot: {
-				index: false,
-				follow: false,
-				noarchive: true,
-				nosnippet: true,
-				noimageindex: true,
+				index: true,
+				follow: true,
+				"max-image-preview": "large",
+				"max-snippet": -1,
+				"max-video-preview": -1,
 			},
 		},
 	};
@@ -64,9 +84,12 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
 	return (
 		<html lang={locale} dir={getDirection(locale)} data-remote-image-proxy="enabled" suppressHydrationWarning>
 			<head>
+				<link rel="manifest" href="/manifest.webmanifest" />
+				<meta name="mobile-web-app-capable" content="yes" />
 				<script dangerouslySetInnerHTML={{ __html: sidebarBootstrapScript }} />
 				<script dangerouslySetInnerHTML={{ __html: themeBootstrapScript }} />
-				<link rel="icon" href="/api/branding/icon"></link>
+				<script dangerouslySetInnerHTML={{ __html: "window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__mailInstallPrompt=e;});window.addEventListener('appinstalled',function(){window.__mailInstallPrompt=null;});" }} />
+				<link rel="icon" href="/api/branding/icon?v=2"></link>
 			</head>
 			<body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
 				<LanguageProvider initialLocale={locale} initialMessages={messages}><Providers initialBranding={branding}>{children}</Providers></LanguageProvider>

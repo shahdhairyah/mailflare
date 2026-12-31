@@ -597,6 +597,31 @@
         "CREATE TABLE \"jmap_query_cache\" (\n\t\"cache_key\" text PRIMARY KEY NOT NULL,\n\t\"scope\" text NOT NULL,\n\t\"seq\" bigint NOT NULL,\n\t\"value\" text NOT NULL,\n\t\"created_at\" bigint NOT NULL\n);",
         "CREATE INDEX \"jmap_query_cache_scope_seq_idx\" ON \"jmap_query_cache\" USING btree (\"scope\",\"seq\");"
       ]
+    },
+    {
+      "name": "0033_drive_guest_shares.sql",
+      "statements": [
+        "CREATE TABLE drive_guest_shares (id text PRIMARY KEY NOT NULL, item_id text NOT NULL REFERENCES drive_items(id) ON DELETE CASCADE, email text NOT NULL, role text NOT NULL CHECK (role IN ('view','edit')), token_hash text NOT NULL, expires_at bigint NOT NULL, created_at bigint NOT NULL);",
+        "CREATE UNIQUE INDEX drive_guest_item_email_idx ON drive_guest_shares(item_id,email);",
+        "CREATE UNIQUE INDEX drive_guest_token_idx ON drive_guest_shares(token_hash);"
+      ]
+    },
+    {
+      "name": "0034_mail_campaigns.sql",
+      "statements": [
+        "CREATE TABLE \"mail_campaigns\" (\n  \"id\" text PRIMARY KEY NOT NULL,\n  \"user_id\" text NOT NULL,\n  \"mailbox_id\" text NOT NULL,\n  \"sender\" text NOT NULL,\n  \"name\" text NOT NULL,\n  \"subject\" text NOT NULL,\n  \"body\" text NOT NULL,\n  \"status\" text DEFAULT 'active' NOT NULL CHECK (\"status\" IN ('active', 'paused', 'cancelled', 'completed')),\n  \"created_at\" bigint NOT NULL\n);",
+        "CREATE INDEX \"mail_campaign_owner\" ON \"mail_campaigns\" USING btree (\"user_id\", \"created_at\" DESC);"
+      ]
+    },
+    {
+      "name": "0035_zoho_campaign_provider.sql",
+      "statements": [
+        "CREATE TABLE \"mail_campaign_recipients\" (\n  \"id\" text PRIMARY KEY NOT NULL,\n  \"campaign_id\" text NOT NULL REFERENCES \"mail_campaigns\"(\"id\") ON DELETE CASCADE,\n  \"email\" text NOT NULL,\n  \"fields\" text NOT NULL,\n  \"status\" text DEFAULT 'pending' NOT NULL CHECK (\"status\" IN ('pending', 'sending', 'accepted', 'review', 'cancelled')),\n  \"attempted_at\" bigint,\n  \"message_id\" text,\n  \"error\" text,\n  CONSTRAINT \"mail_campaign_recipients_campaign_email_unique\" UNIQUE (\"campaign_id\", \"email\")\n);",
+        "CREATE INDEX \"mail_campaign_pending\" ON \"mail_campaign_recipients\" USING btree (\"status\", \"campaign_id\");",
+        "CREATE INDEX \"mail_campaign_attempted\" ON \"mail_campaign_recipients\" USING btree (\"attempted_at\");",
+        "CREATE TABLE \"campaign_zoho_credentials\" (\n  \"sender\" varchar(320) PRIMARY KEY NOT NULL,\n  \"region\" varchar(32) NOT NULL,\n  \"encrypted_key\" text NOT NULL,\n  \"validated_at\" bigint NOT NULL\n);",
+        "CREATE TABLE \"campaign_delivery_providers\" (\n  \"campaign_id\" text PRIMARY KEY NOT NULL REFERENCES \"mail_campaigns\"(\"id\") ON DELETE CASCADE,\n  \"provider\" text NOT NULL CHECK (\"provider\" IN ('zoho'))\n);"
+      ]
     }
   ]
 }
