@@ -1042,7 +1042,7 @@ export function MessageFolderPage({
 					</p>
 				)}
 				{!isLoading && messages.length === 0 && !promotionsOff && (
-					{premiumInbox ? (
+					premiumInbox ? (
 						<div className="mx-auto flex max-w-xl flex-col items-center px-6 py-14 text-center sm:py-20">
 							<span className="relative grid h-20 w-20 place-items-center rounded-[28px] border border-line bg-linear-to-br from-accent-tint to-surface shadow-sm">
 								<span aria-hidden="true" className="absolute inset-2 rounded-2xl border border-line bg-surface/70" />
@@ -1077,7 +1077,7 @@ export function MessageFolderPage({
 							<p className="text-sm font-medium text-fg-secondary">{hasActiveFilters || unreadOnly ? t("list.noMatch") : config.emptyTextKey ? t(config.emptyTextKey) : config.emptyText}</p>
 							{unreadOnly && <Button variant="outline" size="sm" onClick={() => setUnreadOnly(false)}>{t("navigation.inbox")}</Button>}
 						</div>
-					)}
+					)
 				)}
 			</div>
 		</div>
