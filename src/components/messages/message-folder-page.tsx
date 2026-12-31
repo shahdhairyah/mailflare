@@ -5,7 +5,7 @@ import { confirmDestructive, alertDialog, Button, Checkbox, Tooltip } from "@/de
 import { useRouter } from "next/navigation";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent } from "react";
-import { Archive, Calendar04, ChevronLeft, ChevronRight, ListFilter, Mail, MailOpen, Trash2 } from "@/components/icons";
+import { Archive, Calendar04, CalendarClock, ChevronLeft, ChevronRight, Inbox, List, ListFilter, Mail, MailOpen, MailPlus, Star, Tag, Trash2 } from "@/components/icons";
 import { useLanguage } from "@/components/language-provider";
 import { useMailSearch } from "@/components/mail-search/mail-search-context";
 import { useSelectedMailbox } from "@/components/mailbox-provider";
@@ -430,7 +430,7 @@ export function MessageFolderPage({
 	const { t } = useLanguage();
 	const title = config.titleKey ? t(config.titleKey) : config.title;
 	const { selectedMailbox, isLoading: mailboxesLoading } = useSelectedMailbox();
-	const { query } = useMailSearch();
+	const { query, setQuery } = useMailSearch();
 	const router = useRouter();
 	const isMobile = useIsMobile();
 	const hasHover = useHasHover();
@@ -454,7 +454,7 @@ export function MessageFolderPage({
 	const [actionError, setActionError] = useState<string | null>(null);
 	const [openingMessageId, setOpeningMessageId] = useState<string | null>(null);
 	const openingTimer = useRef<number | null>(null);
-	const [conversationView] = useConversationView();
+	const [conversationView, setConversationView] = useConversationView();
 	const visibleOpeningMessageId = openingMessageId === selectedMessageId ? null : openingMessageId;
 	const todayKey = getTodayKey();
 
@@ -554,7 +554,8 @@ export function MessageFolderPage({
 	const titleTotal = folderCount?.total ?? total;
 	const titleUnread = folderCount?.unread ?? 0;
 	const premiumInbox = config.folder === "inbox" && !config.folderId;
-	const workspaceCounts = inboxWorkspaceCounts(counts.folders,countsLoading || mailboxesLoading);
+	const workspaceCounts = inboxWorkspaceCounts(counts.folders, countsLoading || mailboxesLoading);
+	const promotionsCount = counts.folders.promotions.total;
 	const mailboxAddress = getMailboxAddress(selectedMailbox);
 	const currentAccountName = selectedMailbox?.displayName ?? selectedMailbox?.localPart;
 	const selectedIds = useMemo(
@@ -790,8 +791,107 @@ export function MessageFolderPage({
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">
-			{premiumInbox && <div className="shrink-0 border-b border-line bg-surface px-3 py-3 sm:px-4"><div className="flex min-w-0 items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent-tint text-accent-strong"><Mail size={21}/></span><div className="min-w-0 flex-1">{selectedMessageId?<h2 className="truncate text-xl font-semibold tracking-tight text-fg">{title}</h2>:<h1 className="truncate text-xl font-semibold tracking-tight text-fg">{title}</h1>}<p className="truncate text-xs text-fg-muted" title={mailboxAddress??undefined}>{mailboxAddress??t("navigation.inbox")}</p></div><Link href="/compose" className="shrink-0 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-on-fill hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-focus">{t("navigation.compose")}</Link></div><div className="mt-3 grid grid-cols-3 gap-2"><button type="button" onClick={()=>setUnreadOnly(current=>!current)} aria-pressed={unreadOnly} aria-label={t("list.showUnreadOnly")} className={clsx("min-w-0 rounded-xl border p-2 text-start focus-visible:outline-2 focus-visible:outline-focus",unreadOnly?"border-accent bg-accent-tint":"border-line bg-surface-subtle hover:bg-surface-muted")}><span className="block truncate text-[11px] text-fg-muted">{t("list.unread")}</span><span className="block text-lg font-semibold tabular-nums text-fg">{workspaceCounts.unread??"—"}</span></button><Link href="/starred" className="min-w-0 rounded-xl border border-line bg-surface-subtle p-2 hover:bg-surface-muted"><span className="block truncate text-[11px] text-fg-muted">{t("navigation.starred")}</span><span className="block text-lg font-semibold tabular-nums text-fg">{workspaceCounts.starred??"—"}</span></Link><Link href="/scheduled" className="min-w-0 rounded-xl border border-line bg-surface-subtle p-2 hover:bg-surface-muted"><span className="block truncate text-[11px] text-fg-muted">{t("navigation.scheduled")}</span><span className="block text-lg font-semibold tabular-nums text-fg">{workspaceCounts.scheduled??"—"}</span></Link></div></div>}
-			<div className={`flex h-12 shrink-0 items-center justify-between border-b border-line bg-surface-subtle ${compact ? "px-4" : "px-4.5 md:px-6"}`}>
+			{premiumInbox && (
+				<section
+					aria-label="Inbox overview"
+					className={clsx(
+						"relative isolate shrink-0 overflow-hidden border-b border-line",
+						compact
+							? "bg-surface px-3 py-3"
+							: "bg-linear-to-br from-accent-tint via-surface to-surface px-4 py-5 sm:px-6 sm:py-6",
+					)}
+				>
+					<div aria-hidden="true" className="pointer-events-none absolute -end-16 -top-24 h-64 w-64 rounded-full border border-line bg-accent-tint/50" />
+					<div className="relative flex min-w-0 items-center justify-between gap-3">
+						<div className="flex min-w-0 items-center gap-3">
+							<span className={clsx(
+								"grid shrink-0 place-items-center rounded-2xl border border-line bg-surface text-accent-strong shadow-sm",
+								compact ? "h-10 w-10" : "h-12 w-12",
+							)}>
+								<Inbox size={compact ? 20 : 23} />
+							</span>
+							<div className="min-w-0">
+								{!compact && <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-accent-strong">Mail workspace</p>}
+								{selectedMessageId
+									? <h2 className="truncate text-xl font-semibold tracking-tight text-fg sm:text-2xl">{title}</h2>
+									: <h1 className="truncate text-xl font-semibold tracking-tight text-fg sm:text-2xl">{title}</h1>}
+								<p className="mt-0.5 truncate text-xs text-fg-muted" title={mailboxAddress ?? undefined}>
+									{mailboxAddress ?? t("navigation.inbox")}
+									{!compact && <span className="text-fg-subtle"> · {titleTotal.toLocaleString()} messages</span>}
+								</p>
+							</div>
+						</div>
+						<Link
+							href="/compose"
+							aria-label={t("navigation.compose")}
+							className={clsx(
+								"inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-on-fill shadow-sm transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+								compact ? "h-9 w-9" : "h-10 px-4 text-sm",
+							)}
+						>
+							<MailPlus size={compact ? 17 : 16} />
+							{!compact && <span>{t("navigation.compose")}</span>}
+						</Link>
+					</div>
+					{!compact && (
+						<div className="relative mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+							<button
+								type="button"
+								onClick={() => setUnreadOnly((current) => !current)}
+								aria-pressed={unreadOnly}
+								className={clsx(
+									"group flex min-w-0 items-center gap-3 rounded-2xl border px-3 py-3 text-left shadow-sm transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+									unreadOnly
+										? "border-accent bg-accent-tint"
+										: "border-line bg-surface/90 hover:border-accent hover:bg-surface",
+								)}
+							>
+								<span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent-tint text-accent-strong">
+									<MailOpen size={17} />
+								</span>
+								<span className="min-w-0 flex-1">
+									<span className="block truncate text-xs font-medium text-fg-muted">Unread</span>
+									<span className="mt-0.5 block text-xl font-semibold leading-none tabular-nums text-fg">{workspaceCounts.unread ?? "—"}</span>
+								</span>
+								<span className="sr-only">{unreadOnly ? "Unread filter active" : "Show unread messages"}</span>
+							</button>
+							<Link href="/starred" className="group flex min-w-0 items-center gap-3 rounded-2xl border border-line bg-surface/90 px-3 py-3 shadow-sm transition hover:border-accent hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+								<span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-600">
+									<Star size={17} />
+								</span>
+								<span className="min-w-0 flex-1">
+									<span className="block truncate text-xs font-medium text-fg-muted">{t("navigation.starred")}</span>
+									<span className="mt-0.5 block text-xl font-semibold leading-none tabular-nums text-fg">{workspaceCounts.starred ?? "—"}</span>
+								</span>
+							</Link>
+							<Link href="/promotions" className="group flex min-w-0 items-center gap-3 rounded-2xl border border-line bg-surface/90 px-3 py-3 shadow-sm transition hover:border-accent hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+								<span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-orange-50 text-orange-600">
+									<Tag size={17} />
+								</span>
+								<span className="min-w-0 flex-1">
+									<span className="block truncate text-xs font-medium text-fg-muted">{t("navigation.promotions")}</span>
+									<span className="mt-0.5 block text-xl font-semibold leading-none tabular-nums text-fg">{promotionsCount.toLocaleString()}</span>
+								</span>
+							</Link>
+							<Link href="/scheduled" className="group flex min-w-0 items-center gap-3 rounded-2xl border border-line bg-surface/90 px-3 py-3 shadow-sm transition hover:border-accent hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+								<span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sky-50 text-sky-700">
+									<CalendarClock size={17} />
+								</span>
+								<span className="min-w-0 flex-1">
+									<span className="block truncate text-xs font-medium text-fg-muted">{t("navigation.scheduled")}</span>
+									<span className="mt-0.5 block text-xl font-semibold leading-none tabular-nums text-fg">{workspaceCounts.scheduled ?? "—"}</span>
+								</span>
+							</Link>
+						</div>
+					)}
+				</section>
+			)}
+			<div className={clsx(
+				"flex shrink-0 items-center justify-between gap-3 border-b border-line bg-surface-subtle",
+				premiumInbox
+					? compact ? "h-12 px-3" : "min-h-[60px] flex-wrap px-4 py-2 md:px-6"
+					: `h-12 ${compact ? "px-4" : "px-4.5 md:px-6"}`,
+			)}>
 				{!premiumInbox && (selectedMessageId ? <h2 className="sr-only">{title}</h2> : <h1 className="sr-only">{title}</h1>)}
 				<div className="flex min-w-0 flex-1 items-center gap-2">
 					<Tooltip label={t("list.selectAll")}>
@@ -817,6 +917,21 @@ export function MessageFolderPage({
 						(!premiumInbox && (compact || isMobile)) && (
 							<p aria-hidden="true" className="min-w-0 truncate font-semibold text-fg pl-1">{title}</p>
 						)
+					)}
+					{premiumInbox && (selectedIds.length === 0 || compact) && (
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							aria-label={conversationView ? "Show individual messages" : "Group conversations"}
+							aria-pressed={conversationView}
+							title={conversationView ? "Conversation view is on" : "Conversation view is off"}
+							onClick={() => setConversationView(!conversationView)}
+							className={clsx("shrink-0", compact && "h-8 w-8 p-0")}
+						>
+							<List className="h-4 w-4" />
+							{!compact && <span>{conversationView ? "Threads" : "Messages"}</span>}
+						</Button>
 					)}
 					{refreshButton}
 				</div>
@@ -862,9 +977,10 @@ export function MessageFolderPage({
 									aria-label={t("list.showUnreadOnly")}
 									aria-pressed={unreadOnly}
 									onClick={() => setUnreadOnly((current) => !current)}
-									className={unreadOnly ? "text-accent-strong before:scale-100 before:bg-accent-selected before:opacity-100" : undefined}
+									className={clsx(unreadOnly ? "text-accent-strong before:scale-100 before:bg-accent-selected before:opacity-100" : undefined, premiumInbox && !compact && "gap-2 px-3")}
 								>
 									<ListFilter className="h-4 w-4" />
+									{premiumInbox && !compact && <span className="text-xs">{unreadOnly ? "Unread only" : "Filter unread"}</span>}
 								</Button>
 							</Tooltip>
 						)}
@@ -926,7 +1042,42 @@ export function MessageFolderPage({
 					</p>
 				)}
 				{!isLoading && messages.length === 0 && !promotionsOff && (
-					<div className="flex flex-col items-center gap-3 px-5 py-12 text-center"><span className="grid h-14 w-14 place-items-center rounded-2xl bg-accent-tint text-accent-strong"><MailOpen size={25}/></span><p className="text-sm font-medium text-fg-secondary">{hasActiveFilters || unreadOnly ? t("list.noMatch") : config.emptyTextKey ? t(config.emptyTextKey) : config.emptyText}</p>{unreadOnly&&<Button variant="outline" size="sm" onClick={()=>setUnreadOnly(false)}>{t("navigation.inbox")}</Button>}</div>
+					{premiumInbox ? (
+						<div className="mx-auto flex max-w-xl flex-col items-center px-6 py-14 text-center sm:py-20">
+							<span className="relative grid h-20 w-20 place-items-center rounded-[28px] border border-line bg-linear-to-br from-accent-tint to-surface shadow-sm">
+								<span aria-hidden="true" className="absolute inset-2 rounded-2xl border border-line bg-surface/70" />
+								<MailOpen size={30} className="relative text-accent-strong" />
+							</span>
+							<p className="mt-6 text-lg font-semibold tracking-tight text-fg">
+								{hasActiveFilters ? "No messages match your search" : unreadOnly ? "You’re all caught up" : "Your inbox is clear"}
+							</p>
+							<p className="mt-2 max-w-md text-sm leading-6 text-fg-muted">
+								{hasActiveFilters
+									? "Try different search terms or clear the current filters to see more messages."
+									: unreadOnly
+										? "There are no unread messages in this mailbox. Switch back to all mail to continue browsing."
+										: "New messages sent to this mailbox will appear here. You can also start a new conversation at any time."}
+							</p>
+							<div className="mt-5 flex flex-wrap justify-center gap-2">
+								{(hasActiveFilters || unreadOnly) ? (
+									<Button type="button" variant="outline" onClick={() => { setUnreadOnly(false); setQuery(""); }}>
+										Show all mail
+									</Button>
+								) : (
+									<Link href="/compose" className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-on-fill shadow-sm transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+										<MailPlus size={16} />
+										{t("navigation.compose")}
+									</Link>
+								)}
+							</div>
+						</div>
+					) : (
+						<div className="flex flex-col items-center gap-3 px-5 py-12 text-center">
+							<span className="grid h-14 w-14 place-items-center rounded-2xl bg-accent-tint text-accent-strong"><MailOpen size={25} /></span>
+							<p className="text-sm font-medium text-fg-secondary">{hasActiveFilters || unreadOnly ? t("list.noMatch") : config.emptyTextKey ? t(config.emptyTextKey) : config.emptyText}</p>
+							{unreadOnly && <Button variant="outline" size="sm" onClick={() => setUnreadOnly(false)}>{t("navigation.inbox")}</Button>}
+						</div>
+					)}
 				)}
 			</div>
 		</div>
