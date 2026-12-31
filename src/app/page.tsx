@@ -19,9 +19,16 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const branding = await getHomeBranding();
+  const title = branding.appName === "Mail" ? "Mail by Shah Dhairya | Email Workspace" : branding.appName;
+  const description = "Mail by Shah Dhairya is an independent email workspace for your email, custom domains and everyday communication.";
   return {
-    title: branding.appName === "Mail" ? "Mail | By Shah Dhairya" : branding.appName,
-    description: "A self-hosted workspace for email, custom domains and team communication.",
+    title,
+    description,
+    applicationName: "Mail by Shah Dhairya",
+    keywords: ["Mail by Shah Dhairya", "Mailer by Shah Dhairya", "Shah Dhairya Mail", "Dhairya Shah Mail", "Shah Dhairya", "Dhairya Shah", "email workspace", "custom domain email"],
+    alternates: { canonical: "/" },
+    openGraph: { type: "website", url: "https://mail.shahdhairyah.in/", siteName: "Mail by Shah Dhairya", title, description },
+    twitter: { card: "summary", title, description },
     icons: { icon: branding.hasCustomIcon ? "/api/branding/icon?v=2" : "/mail-brand-icon.webp?v=2" },
   };
 }
