@@ -31,9 +31,32 @@ export const viewport: Viewport = {
 
 export async function generateMetadata(): Promise<Metadata> {
 	const { appName } = await getHomeBranding();
+	const title = appName === "Mail" ? "Mail by Shah Dhairya | Email Workspace" : appName;
+	const description = "Mail by Shah Dhairya is an independent email workspace for your email, custom domains and everyday communication.";
 	return {
-		title: appName === "Mail" ? "Mail | By Shah Dhairya" : appName,
-		description: "Your email, your domain and your workspace.",
+		metadataBase: new URL("https://mail.shahdhairyah.in"),
+		title,
+		description,
+		applicationName: "Mail by Shah Dhairya",
+		keywords: [
+			"Mail by Shah Dhairya",
+			"Mailer by Shah Dhairya",
+			"Shah Dhairya Mail",
+			"Dhairya Shah Mail",
+			"Shah Dhairya",
+			"Dhairya Shah",
+			"email workspace",
+			"custom domain email",
+		],
+		alternates: { canonical: "/" },
+		openGraph: {
+			type: "website",
+			url: "https://mail.shahdhairyah.in/",
+			siteName: "Mail by Shah Dhairya",
+			title,
+			description,
+		},
+		twitter: { card: "summary", title, description },
 		icons: { icon: "/api/branding/icon?v=2", apple: "/apple-touch-icon.png" },
 		appleWebApp: {
 			capable: true,
@@ -41,17 +64,14 @@ export async function generateMetadata(): Promise<Metadata> {
 			statusBarStyle: "default",
 		},
 		robots: {
-			index: false,
-			follow: false,
-			noarchive: true,
-			nosnippet: true,
-			noimageindex: true,
+			index: true,
+			follow: true,
 			googleBot: {
-				index: false,
-				follow: false,
-				noarchive: true,
-				nosnippet: true,
-				noimageindex: true,
+				index: true,
+				follow: true,
+				"max-image-preview": "large",
+				"max-snippet": -1,
+				"max-video-preview": -1,
 			},
 		},
 	};
